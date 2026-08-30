@@ -79,6 +79,16 @@
   nav button.on{background:var(--brass);color:#14161d;border-color:var(--brass)}
   nav button:focus-visible,.chip:focus-visible,.btn:focus-visible,.opt:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 
+  .levels{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+  .lv{
+    font-family:"Assistant",sans-serif;font-weight:600;font-size:13px;
+    background:transparent;color:var(--muted);
+    border:1px solid var(--line);border-radius:999px;
+    padding:5px 14px;cursor:pointer;
+  }
+  .lv.on{color:var(--teal);border-color:var(--teal)}
+  .lv:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+
   .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
   .chip{
     position:relative;
@@ -239,6 +249,12 @@
   <button id="tab-teach">מורה</button>
 </nav>
 
+<div class="levels" id="levels">
+  <button data-lvl="1" class="lv on">רמה 1 · למבחן</button>
+  <button data-lvl="2" class="lv">רמה 2</button>
+  <button data-lvl="0" class="lv">הכל</button>
+</div>
+
 <div class="chips" id="chips"></div>
 
 <!-- לימוד -->
@@ -309,13 +325,22 @@ const STR_NAMES = ["מי עבה","לה","רה","סול","סי","מי דק"]; // 
 const OPEN_MIDI = [40,45,50,55,59,64]; // E2 A2 D3 G3 B3 E4
 
 const CHORDS = {
-  "Am":{frets:[-1,0,2,2,1,0], fingers:[0,0,2,3,1,0]},
-  "C" :{frets:[-1,3,2,0,1,0], fingers:[0,3,2,0,1,0]},
-  "B7":{frets:[-1,2,1,2,0,2], fingers:[0,2,1,3,0,4]},
-  "A" :{frets:[-1,0,2,2,2,0], fingers:[0,0,1,2,3,0]},
-  "D" :{frets:[-1,-1,0,2,3,2],fingers:[0,0,0,1,3,2]},
-  "A7":{frets:[-1,0,2,0,2,0], fingers:[0,0,2,0,3,0]},
-  "E" :{frets:[0,2,2,1,0,0],  fingers:[0,2,3,1,0,0]}
+  /* רמה 1 – למבחן */
+  "Am":{lvl:1, frets:[-1,0,2,2,1,0], fingers:[0,0,2,3,1,0]},
+  "C" :{lvl:1, frets:[-1,3,2,0,1,0], fingers:[0,3,2,0,1,0]},
+  "B7":{lvl:1, frets:[-1,2,1,2,0,2], fingers:[0,2,1,3,0,4]},
+  "A" :{lvl:1, frets:[-1,0,2,2,2,0], fingers:[0,0,1,2,3,0]},
+  "D" :{lvl:1, frets:[-1,-1,0,2,3,2],fingers:[0,0,0,1,3,2]},
+  "A7":{lvl:1, frets:[-1,0,2,0,2,0], fingers:[0,0,2,0,3,0]},
+  "E" :{lvl:1, frets:[0,2,2,1,0,0],  fingers:[0,2,3,1,0,0]},
+  /* רמה 2 – המשך */
+  "Em" :{lvl:2, frets:[0,2,2,0,0,0],  fingers:[0,2,3,0,0,0]},
+  "E7" :{lvl:2, frets:[0,2,0,1,0,0],  fingers:[0,2,0,1,0,0]},
+  "D7" :{lvl:2, frets:[-1,-1,0,2,1,2],fingers:[0,0,0,2,1,3]},
+  "Am7":{lvl:2, frets:[-1,0,2,0,1,0], fingers:[0,0,2,0,1,0]},
+  "Dm" :{lvl:2, frets:[-1,-1,0,2,3,1],fingers:[0,0,0,2,3,1]},
+  "G"  :{lvl:2, frets:[3,2,0,0,0,3],  fingers:[2,1,0,0,0,3]},
+  "G7" :{lvl:2, frets:[3,2,0,0,0,1],  fingers:[3,2,0,0,0,1]}
 };
 const NAMES = Object.keys(CHORDS);
 
@@ -402,11 +427,27 @@ function renderDiagram(el, name, live){
 /* ---------- מצב ---------- */
 let current = "Am";
 let tab = "learn";
+let level = 1;
+
+function visibleNames(){
+  return NAMES.filter(n => level===0 || CHORDS[n].lvl===level);
+}
+
+document.querySelectorAll(".lv").forEach(b=>{
+  b.onclick=()=>{
+    level = +b.dataset.lvl;
+    document.querySelectorAll(".lv").forEach(x=>x.classList.toggle("on", x===b));
+    const vis = visibleNames();
+    if(!vis.includes(current)) current = vis[0];
+    if(tab==="quiz") newQuiz();
+    refresh();
+  };
+});
 
 function drawChips(){
   const box=document.getElementById("chips");
   box.innerHTML="";
-  NAMES.forEach(n=>{
+  visibleNames().forEach(n=>{
     const b=document.createElement("button");
     b.className="chip"+(n===current?" on":"")+(CAL[n]?" cal":"");
     b.innerHTML=`<span class="dot"></span>${n}`;
@@ -418,6 +459,7 @@ function drawChips(){
 function refresh(){
   drawChips();
   document.getElementById("chips").classList.toggle("hide", tab==="quiz");
+  document.getElementById("levels").classList.toggle("hide", false);
   ["learn","quiz","play","teach"].forEach(t=>{
     document.getElementById("sec-"+t).classList.toggle("hide", t!==tab);
     document.getElementById("tab-"+t).classList.toggle("on", t===tab);
@@ -454,7 +496,8 @@ function refresh(){
 /* ---------- חידון ---------- */
 let qAns=null,qScore=0,qTotal=0;
 function newQuiz(){
-  qAns = NAMES[Math.floor(Math.random()*NAMES.length)];
+  const pool0 = visibleNames();
+  qAns = pool0[Math.floor(Math.random()*pool0.length)];
   renderDiagram(document.getElementById("d-quiz"),qAns);
   document.getElementById("d-quiz").querySelectorAll("text").forEach(t=>{ if(t.textContent===qAns) t.textContent="?"; });
   const pool=NAMES.filter(n=>n!==qAns).sort(()=>Math.random()-0.5).slice(0,3);
